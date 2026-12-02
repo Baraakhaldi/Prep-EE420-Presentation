@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EE 420 live demo</title>
+<!--
+  Demo shell for the EE 420 presentation skill. Works offline from file:// (double-click or PowerPoint link).
+  Folder layout:  demo.html · lib/three.min.js (UMD r158) · assets/fonts.css (make_fonts_css.py) · assets/logo_negative.png
+  Replace the parts marked  ✎  with the topic's physics: CONFIG, buildScene(), measure(), classify(), STORIES.
+  Keys: E = event A · L = event B · 1/2/3 = camera views · R = reset · H = hide/show labels.
+  Still modes for slide images (headless Chrome): #still (idle), #astill (event A decided), #bstill (event B decided).
+-->
+<link rel="stylesheet" href="assets/fonts.css">
+<style>
+  :root { --turq:#115F66; --green:#009767; --beige:#ECE0C7; --sand:#AA8C6D; --yellow:#F0BA4F; --blue:#71B8D4;
+          --err:#DE5E5E; --ink:#1E2A2B; --soft:#F6F1E6; --muted:#5B6B6C; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--soft); color:var(--ink);
+               font-family:'IBM Plex Sans Arabic', 'Segoe UI', sans-serif; overflow:hidden; }
+  h1, h2, h3, .btn, .kick { font-family:'KFUPM', 'Segoe UI', sans-serif; }
+  #app { display:grid; grid-template-columns: 1.35fr 1fr; grid-template-rows: 56px 1fr 64px; height:100vh; }
+  header { grid-column:1/3; display:flex; align-items:center; gap:16px; padding:0 20px; background:var(--turq); color:#fff; }
+  header img { height:28px; }
+  header h1 { font-size:20px; margin:0; font-weight:700; }
+  header .kick { margin-left:auto; font-size:12px; letter-spacing:.12em; color:var(--beige); text-transform:uppercase; }
+  #left { position:relative; overflow:hidden; background:#0d3f44; }
+  #three { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:grab; }
+  #labels { position:absolute; inset:0; pointer-events:none; }
+  .lbl { position:absolute; transform:translate(-50%,-100%); background:rgba(255,255,255,.94); color:var(--ink);
+         border-left:4px solid var(--turq); padding:5px 9px; font-size:13px; border-radius:3px; white-space:nowrap;
+         box-shadow:0 2px 6px rgba(0,0,0,.25); }
+  .lbl.alert { border-left-color:var(--err); }
+  .lbl::after { content:""; position:absolute; left:50%; bottom:-7px; width:2px; height:7px; background:#fff; }
+  #story { position:absolute; left:16px; top:16px; width:330px; background:rgba(255,255,255,.95); border-radius:6px;
+           padding:12px 14px; box-shadow:0 3px 10px rgba(0,0,0,.25); }
+  #story h3 { margin:0 0 6px; font-size:15px; color:var(--turq); }
+  #story ol { margin:0; padding-left:20px; font-size:13px; line-height:1.55; }
+  #story li { color:#9aa5a6; } #story li.done { color:var(--ink); } #story li.done::marker { content:"✓ "; color:var(--green); }
+  #story p { margin:0; font-size:13px; line-height:1.5; }
+  #banner { position:absolute; right:16px; top:16px; padding:10px 16px; border-radius:4px; color:#fff; font-weight:700;
+            font-family:'KFUPM', sans-serif; font-size:16px; display:none; transform:skewX(-5deg); }
+  #right { display:grid; grid-template-rows: 1.5fr .8fr .7fr .8fr; gap:10px; padding:12px; overflow:hidden; }
+  .card { background:#fff; border-radius:6px; padding:10px 12px; display:flex; flex-direction:column; min-height:0;
+          box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .card h2 { font-size:14px; margin:0 0 6px; color:var(--turq); display:flex; justify-content:space-between; }
+  .card h2 small { font-family:'IBM Plex Sans Arabic', sans-serif; font-weight:400; color:var(--muted); font-size:11px; }
+  .card canvas { flex:1; width:100%; min-height:0; border-radius:3px; }
+  .bar { display:grid; grid-template-columns: 150px 1fr 44px; align-items:center; gap:8px; font-size:13px; margin:3px 0; }
+  .bar .track { height:14px; background:#eef2f2; border-radius:7px; overflow:hidden; }
+  .bar .fill { height:100%; width:0; background:var(--turq); transition:width .2s; }
+  #log { font-size:13px; overflow:auto; margin:0; padding:0; list-style:none; }
+  #log li { padding:4px 0; border-bottom:1px solid #eee; } #log li b { color:var(--err); }
+  #log .empty { color:#9aa5a6; }
+  footer { grid-column:1/3; display:flex; align-items:center; gap:10px; padding:0 16px; background:#fff; border-top:1px solid #e3dccb; }
+  .btn { border:0; padding:10px 16px; font-size:15px; font-weight:700; color:#fff; background:var(--turq); cursor:pointer;
+         clip-path:polygon(4% 0,100% 0,96% 100%,0 100%); }
+  .btn.a { background:var(--green); } .btn.b { background:var(--err); } .btn.ghost { background:var(--sand); }
+  .btn kbd { font-family:inherit; opacity:.8; margin-left:6px; font-size:12px; }
+  footer .note { font-size:12px; color:var(--muted); margin-left:auto; margin-right:150px; }
+  #lblToggle { position:fixed; right:16px; bottom:12px; z-index:5; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <img src="assets/logo_negative.png" alt="KFUPM">
+    <h1 id="title">✎ Demo title</h1>
+    <span class="kick">EE 420 · live demo · simulation</span>
+  </header>
+
+  <section id="left">
+    <canvas id="three"></canvas>
+    <div id="labels"></div>
+    <div id="story"></div>
+    <div id="banner"></div>
+  </section>
+
+  <section id="right">
+    <div class="card"><h2>Raw measurement <small id="wfAxis">distance → · time ↓</small></h2><canvas id="wf"></canvas></div>
+    <div class="card"><h2>Second sensor <small id="trAxis">at the event position</small></h2><canvas id="tr"></canvas></div>
+    <div class="card"><h2>What the software decides <small>from the measurement only</small></h2><div id="bars"></div></div>
+    <div class="card"><h2>Alarms sent to the control room</h2><ul id="log"><li class="empty">No alarms.</li></ul></div>
+  </section>
+
+  <footer>
+    <button class="btn a" id="bA">✎ Event A<kbd>E</kbd></button>
+    <button class="btn b" id="bB">✎ Event B<kbd>L</kbd></button>
+    <button class="btn" id="bView">View: overview<kbd>1/2/3</kbd></button>
+    <button class="btn ghost" id="bReset">Reset<kbd>R</kbd></button>
+    <span class="note">Simulation built for this talk, following the real layout. Not real data.</span>
+  </footer>
+</div>
+<button class="btn ghost" id="lblToggle">Hide labels<kbd>H</kbd></button>
+
+<script src="lib/three.min.js"></script>
+<script>
+"use strict";
+// ============================================================== ✎ CONFIG: numbers must match the slides
+const CONFIG = {
+  title: "A fiber that feels the ground",
+  kmStart: 37.00, binM: 10, bins: 80,          // window shown on the waterfall: 80 bins × 10 m = 800 m
+  rowDt: 0.1,                                   // one waterfall row every 0.1 s of simulated time
+  rows: 150,                                    // 15 s of history on screen
+  eventA: { name: "Digging", bin: 42, key: "E", alarm: "Intrusion: digging" },
+  eventB: { name: "Leak",    bin: 25, key: "L", alarm: "Leak" },
+  noise: 0.08, thrHigh: 0.55, thrLow: 0.25, window: 30,   // classifier: last 30 rows = 3 s
+  alarmScore: 0.8, alarmHold: 1.5,
+};
+const BARS = [["A", "Rhythmic hits → intrusion"], ["B", "Steady signal → leak"]];
+// Story steps tick from real state (never from timers). Each test reads the simulation state S.
+const STORIES = {
+  idle: "<b>Left:</b> the real world underground (x-ray view). <b>Right:</b> everything the control room gets from the fiber. Press <b>E</b> or <b>L</b> to start an event.",
+  A: [["The excavator starts digging", s => s.A.on],
+      ["Each bucket strike sends a shock wave to the fiber", s => s.A.strikes > 0],
+      ["Bright dots appear on the waterfall at one distance", s => s.peak.A > CONFIG.thrHigh],
+      ["Software: separate, repeated hits → intrusion", s => s.score.A > 0.5],
+      ["Alarm sent with time and km", s => s.alarm.A]],
+  B: [["Water starts escaping from the pipe", s => s.B.on],
+      ["Flow noise reaches the fiber continuously", s => s.peak.B > CONFIG.thrLow],
+      ["A steady vertical line appears on the waterfall", s => s.score.B > 0.3],
+      ["The second sensor shows cooling at the same km", s => s.temp < -0.3],
+      ["Alarm sent with time and km", s => s.alarm.B]],
+};
+
+// ============================================================== state
+const S = {};
+function resetState() {
+  Object.assign(S, { t: 0, rowClock: 0, A: { on: false, t0: 0, strikes: 0 }, B: { on: false, t0: 0 },
+    hist: [], temp: 0, tempHist: [], score: { A: 0, B: 0 }, peak: { A: 0, B: 0 }, above: { A: 0, B: 0 },
+    alarm: { A: false, B: false }, log: [], story: "idle", done: new Set() });
+}
+resetState();
+
+// ============================================================== ✎ measurement model (physics → numbers)
+function rnd() { return Math.random(); }
+function measure() {                    // returns one waterfall row (0..1 per bin) for the current time S.t
+  const row = new Float32Array(CONFIG.bins);
+  for (let i = 0; i < CONFIG.bins; i++) row[i] = CONFIG.noise * rnd();
+  if (S.A.on) {                         // bucket strike every ~1.2 s: short, strong, spreads ±3 bins
+    const tt = S.t - S.A.t0, phase = tt % 1.2;
+    if (phase < CONFIG.rowDt) S.A.strikes++;
+    if (phase < 0.25) for (let d = -3; d <= 3; d++) {
+      const i = CONFIG.eventA.bin + d; if (i >= 0 && i < CONFIG.bins) row[i] += (0.9 - 0.2 * Math.abs(d)) * (1 - phase / 0.25);
+    }
+  }
+  if (S.B.on) {                         // leak: continuous broadband noise at one spot, slowly growing
+    const g = Math.min(1, (S.t - S.B.t0) / 3);
+    for (let d = -1; d <= 1; d++) row[CONFIG.eventB.bin + d] += g * (0.45 - 0.12 * Math.abs(d)) * (0.8 + 0.4 * rnd());
+    S.temp = Math.max(-1.5, S.temp - 0.004);   // second sensor: slow cooling (°C) at the leak
+  } else S.temp *= 0.995;
+  return row;
+}
+
+// ============================================================== ✎ classifier: reads only S.hist (the measurement)
+function classify() {
+  const W = Math.min(CONFIG.window, S.hist.length); if (!W) return;
+  let best = { A: 0, B: 0 };
+  for (let i = 0; i < CONFIG.bins; i++) {
+    let hits = 0, on = 0, sum = 0, prev = false;
+    for (let k = S.hist.length - W; k < S.hist.length; k++) {
+      const v = S.hist[k][i], hi = v > CONFIG.thrHigh;
+      if (hi && !prev) hits++; prev = hi; if (v > CONFIG.thrLow) on++; sum += v;
+    }
+    const frac = on / W;
+    const a = Math.min(1, hits / 2) * (frac < 0.6 ? 1 : 0.3);        // separate repeated hits, not always on
+    const b = (frac > 0.7 ? Math.min(1, (frac - 0.7) / 0.25) : 0) + 1e-3 * sum / W;  // on almost all the time (+ tie-break: strongest bin)
+    if (a > best.A) { best.A = a; S.locA = i; } if (b > best.B) { best.B = b; S.locB = i; }
+  }
+  const k = 0.15;                                                     // smooth over time (no flicker)
+  S.score.A += k * (best.A - S.score.A); S.score.B += k * (Math.min(1, best.B) - S.score.B);
+  const last = S.hist[S.hist.length - 1];
+  S.peak.A = last[CONFIG.eventA.bin]; S.peak.B = last[CONFIG.eventB.bin];
+  for (const e of ["A", "B"]) {
+    S.above[e] = S.score[e] > CONFIG.alarmScore ? S.above[e] + CONFIG.rowDt : 0;
+    if (!S.alarm[e] && S.above[e] >= CONFIG.alarmHold) {
+      S.alarm[e] = true;
+      const km = CONFIG.kmStart + ((e === "A" ? S.locA : S.locB) + 0.5) * CONFIG.binM / 1000;
+      S.log.unshift({ e, t: S.t, km });
+    }
+  }
+}
+
+// ============================================================== simulation step
+function step(dt) {
+  dt = Math.max(0, Math.min(dt, 0.1));            // clamp (timestamps can jump or go backwards)
+  S.t += dt; S.rowClock += dt;
+  while (S.rowClock >= CONFIG.rowDt) {
+    S.rowClock -= CONFIG.rowDt;
+    S.hist.push(measure()); if (S.hist.length > CONFIG.rows) S.hist.shift();
+    S.tempHist.push(S.temp); if (S.tempHist.length > CONFIG.rows) S.tempHist.shift();
+    classify();
+    for (const e of ["A", "B"]) STORIES[e].forEach(([, ok], i) => { if (ok(S)) S.done.add(e + i); });  // steps stay ticked
+  }
+}
+
+// ============================================================== 3D scene (✎ buildScene)
+const canvas = document.getElementById("three");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0d3f44);
+scene.fog = new THREE.Fog(0x0d3f44, 40, 90);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x445544, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 0.8); sun.position.set(10, 20, 10); scene.add(sun);
+const M = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.8 }, o));
+const OBJ = {};
+function mesh(geo, mat, x, y, z) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); scene.add(m); return m; }
+const X = i => (i - CONFIG.bins / 2) * 0.5;      // bin index → scene x (0.5 units per 10 m bin)
+
+function buildScene() {
+  const len = CONFIG.bins * 0.5 + 4;
+  mesh(new THREE.BoxGeometry(len, 4, 8), M(0xAA8C6D, { transparent: true, opacity: 0.18, depthWrite: false }), 0, -2, 0); // x-ray soil
+  mesh(new THREE.BoxGeometry(len, 0.05, 8), M(0xC9B48F, { transparent: true, opacity: 0.35, depthWrite: false }), 0, 0, 0); // surface (see-through)
+  const pipe = mesh(new THREE.CylinderGeometry(0.6, 0.6, len, 32), M(0x8a9496, { metalness: 0.5 }), 0, -2.2, 0);
+  pipe.rotation.z = Math.PI / 2;
+  const fiber = mesh(new THREE.CylinderGeometry(0.07, 0.07, len, 12), M(0xF0BA4F, { emissive: 0x5a4210 }), 0, -1.55, 0.55);
+  fiber.rotation.z = Math.PI / 2; OBJ.fiber = fiber;
+  // event A source: a simple excavator (box body + arm). ✎ replace with the topic's event source
+  const ex = new THREE.Group(); ex.position.set(X(CONFIG.eventA.bin), 0, -2.6);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 1.2), M(0xF0BA4F)); body.position.y = 0.8; ex.add(body);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 2.2), M(0x333333)); arm.position.set(0, 1.0, 1.1); ex.add(arm);
+  ex.visible = false; scene.add(ex); OBJ.exc = ex; OBJ.arm = arm;
+  OBJ.waveA = mesh(new THREE.RingGeometry(0.2, 0.3, 48), new THREE.MeshBasicMaterial({ color: 0xF0BA4F, transparent: true, side: THREE.DoubleSide }), X(CONFIG.eventA.bin), -0.8, -1);
+  OBJ.waveA.rotation.y = Math.PI / 2; OBJ.waveA.visible = false;
+  // event B source: a jet of water at the pipe
+  OBJ.leak = mesh(new THREE.SphereGeometry(0.35, 24, 16), M(0x71B8D4, { transparent: true, opacity: 0.8, emissive: 0x1d4f66 }), X(CONFIG.eventB.bin), -1.7, 0.3);
+  OBJ.leak.visible = false;
+}
+buildScene();
+
+// labels: 3D anchors projected to the screen; shown only when relevant, in front of the camera and close enough
+const LABELS = [
+  { text: () => `Fiber feels it here · km ${(CONFIG.kmStart + (CONFIG.eventA.bin + 0.5) * CONFIG.binM / 1000).toFixed(2)}`,
+    at: () => new THREE.Vector3(X(CONFIG.eventA.bin), -1.55, 0.55), when: () => S.A.on, alert: true },
+  { text: () => "Bucket strike → shock wave", at: () => new THREE.Vector3(X(CONFIG.eventA.bin), 1.6, -2.6), when: () => S.A.on },
+  { text: () => `Leak noise + cooling · km ${(CONFIG.kmStart + (CONFIG.eventB.bin + 0.5) * CONFIG.binM / 1000).toFixed(2)}`,
+    at: () => new THREE.Vector3(X(CONFIG.eventB.bin), -1.3, 0.3), when: () => S.B.on, alert: true },
+  { text: () => "Sensing fiber (in duct, beside the pipe)", at: () => new THREE.Vector3(X(32), -1.5, 0.55), when: () => !S.A.on && !S.B.on },
+];
+let showLabels = true;
+const labelLayer = document.getElementById("labels");
+LABELS.forEach(l => { l.el = document.createElement("div"); l.el.className = "lbl" + (l.alert ? " alert" : ""); labelLayer.appendChild(l.el); });
+function drawLabels() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  for (const l of LABELS) {
+    const p = l.at(), dist = p.distanceTo(camera.position), v = p.clone().project(camera);
+    const ok = showLabels && l.when() && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && dist < 60;
+    l.el.style.display = ok ? "block" : "none";
+    if (ok) { l.el.textContent = l.text(); l.el.style.left = ((v.x + 1) / 2 * w) + "px"; l.el.style.top = ((1 - v.y) / 2 * h) + "px"; }
+  }
+}
+
+// camera: presets + drag to rotate + wheel to zoom
+const VIEWS = [{ name: "overview", r: 34, th: 0.45, ph: 0.32, tgt: [0, -1.5, 0] },
+               { name: "event A close-up", r: 12, th: 0.9, ph: 0.3, tgt: () => [X(CONFIG.eventA.bin), -1, 0] },
+               { name: "leak close-up", r: 11, th: Math.PI / 2, ph: 0.12, tgt: () => [X(CONFIG.eventB.bin), -1.5, 0] }];
+const cam = { r: 30, th: 0.35, ph: 0.42, tgt: new THREE.Vector3(0, -1, 0) }; let viewIdx = 0;
+function setView(i) {
+  viewIdx = i; const v = VIEWS[i], t = typeof v.tgt === "function" ? v.tgt() : v.tgt;
+  Object.assign(cam, { r: v.r, th: v.th, ph: v.ph }); cam.tgt.set(...t);
+  document.getElementById("bView").firstChild.textContent = "View: " + v.name;
+}
+function placeCamera() {
+  camera.position.set(cam.tgt.x + cam.r * Math.sin(cam.th) * Math.cos(cam.ph), cam.tgt.y + cam.r * Math.sin(cam.ph) + 2,
+                      cam.tgt.z + cam.r * Math.cos(cam.th) * Math.cos(cam.ph));
+  camera.lookAt(cam.tgt);
+}
+let drag = null;
+canvas.addEventListener("pointerdown", e => { drag = { x: e.clientX, y: e.clientY }; canvas.style.cursor = "grabbing"; });
+window.addEventListener("pointerup", () => { drag = null; canvas.style.cursor = "grab"; });
+window.addEventListener("pointermove", e => { if (!drag) return;
+  cam.th -= (e.clientX - drag.x) * 0.005; cam.ph = Math.max(-0.2, Math.min(1.3, cam.ph + (e.clientY - drag.y) * 0.005));
+  drag = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener("wheel", e => { e.preventDefault(); cam.r = Math.max(5, Math.min(60, cam.r * (1 + Math.sign(e.deltaY) * 0.08))); }, { passive: false });
+
+// ============================================================== 2D panels
+const wf = document.getElementById("wf"), tr = document.getElementById("tr");
+function fit(c) { const r = c.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio);
+  if (c.width !== Math.round(r.width * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); } }
+function colour(v) {                         // turquoise → green → yellow → red
+  v = Math.max(0, Math.min(1, v));
+  const stops = [[13, 63, 68], [0, 151, 103], [240, 186, 79], [222, 94, 94]], f = v * 3, i = Math.min(2, Math.floor(f)), u = f - i;
+  return stops[i].map((c, k) => Math.round(c + (stops[i + 1][k] - c) * u));
+}
+function drawWaterfall() {
+  fit(wf); const g = wf.getContext("2d"), W = wf.width, H = wf.height;
+  const img = g.createImageData(CONFIG.bins, CONFIG.rows);
+  for (let r = 0; r < CONFIG.rows; r++) {
+    const row = S.hist[S.hist.length - 1 - r];
+    for (let i = 0; i < CONFIG.bins; i++) {
+      const [cr, cg, cb] = colour(row ? row[i] : 0), o = (r * CONFIG.bins + i) * 4;
+      img.data[o] = cr; img.data[o + 1] = cg; img.data[o + 2] = cb; img.data[o + 3] = 255;
+    }
+  }
+  const off = document.createElement("canvas"); off.width = CONFIG.bins; off.height = CONFIG.rows; off.getContext("2d").putImageData(img, 0, 0);
+  g.imageSmoothingEnabled = false; g.drawImage(off, 0, 0, W, H - 18 * devicePixelRatio);
+  g.fillStyle = "#fff"; g.fillRect(0, H - 18 * devicePixelRatio, W, 18 * devicePixelRatio);
+  g.fillStyle = "#5B6B6C"; g.font = `${11 * devicePixelRatio}px 'IBM Plex Sans Arabic'`;
+  for (let k = 0; k <= 4; k++) { const km = CONFIG.kmStart + k * CONFIG.bins * CONFIG.binM / 4000;
+    g.fillText(km.toFixed(2) + " km", Math.min(W - 60 * devicePixelRatio, k * W / 4 + 2), H - 4 * devicePixelRatio); }
+}
+function drawTrace() {
+  fit(tr); const g = tr.getContext("2d"), W = tr.width, H = tr.height; g.clearRect(0, 0, W, H);
+  g.strokeStyle = "#e3dccb"; g.beginPath(); g.moveTo(0, H * 0.3); g.lineTo(W, H * 0.3); g.stroke();
+  g.strokeStyle = "#71B8D4"; g.lineWidth = 2.5 * devicePixelRatio; g.beginPath();
+  S.tempHist.forEach((v, k) => { const x = W - (S.tempHist.length - 1 - k) * W / CONFIG.rows, y = H * 0.3 - v * H * 0.4;
+    k ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+  g.fillStyle = "#5B6B6C"; g.font = `${11 * devicePixelRatio}px 'IBM Plex Sans Arabic'`;
+  g.fillText(`temperature change ${S.temp.toFixed(2)} °C  (✎ second sensor)`, 6, 14 * devicePixelRatio);
+}
+const barsEl = document.getElementById("bars");
+BARS.forEach(([k, t]) => barsEl.insertAdjacentHTML("beforeend",
+  `<div class="bar"><span>${t}</span><div class="track"><div class="fill" id="f${k}"></div></div><b id="v${k}">0%</b></div>`));
+function drawPanels() {
+  for (const [k] of BARS) { const v = Math.round(S.score[k] * 100), f = document.getElementById("f" + k);
+    f.style.width = v + "%"; f.style.background = S.alarm[k] ? "var(--err)" : v > 50 ? "var(--yellow)" : "var(--turq)";
+    document.getElementById("v" + k).textContent = v + "%"; }
+  const log = document.getElementById("log");
+  log.innerHTML = S.log.length ? S.log.map(a => `<li><b>${CONFIG["event" + a.e].alarm}</b> · km ${a.km.toFixed(2)} · t = ${a.t.toFixed(1)} s</li>`).join("")
+                               : '<li class="empty">No alarms.</li>';
+  const st = document.getElementById("story");
+  if (S.story === "idle") st.innerHTML = `<h3>What is happening</h3><p>${STORIES.idle}</p>`;
+  else st.innerHTML = `<h3>What is happening · ${CONFIG["event" + S.story].name}</h3><ol>` +
+       STORIES[S.story].map(([t], i) => `<li class="${S.done.has(S.story + i) ? "done" : ""}">${t}</li>`).join("") + "</ol>";
+  const bn = document.getElementById("banner"), last = S.log[0];
+  bn.style.display = last ? "block" : "none";
+  if (last) { bn.textContent = "ALARM · " + CONFIG["event" + last.e].alarm + " · km " + last.km.toFixed(2);
+    bn.style.background = last.e === "B" ? "var(--err)" : "#c0392b"; }
+}
+
+// ============================================================== 3D animation of event sources
+function animate3D() {
+  OBJ.exc.visible = S.A.on;
+  if (S.A.on) { const ph = ((S.t - S.A.t0) % 1.2) / 1.2; OBJ.arm.rotation.x = -0.5 + 0.6 * Math.sin(ph * Math.PI * 2);
+    OBJ.waveA.visible = ph < 0.4; const s = 1 + ph * 12; OBJ.waveA.scale.set(s, s, s); OBJ.waveA.material.opacity = 1 - ph / 0.4; }
+  else OBJ.waveA.visible = false;
+  OBJ.leak.visible = S.B.on;
+  if (S.B.on) { const s = 1 + 0.25 * Math.sin(S.t * 8); OBJ.leak.scale.set(s, s * 1.3, s); }
+}
+
+// ============================================================== controls + main loop
+function start(e) { if (S[e].on) return; S[e].on = true; S[e].t0 = S.t; S.story = e; }
+function reset() { resetState(); setView(0); }
+function toggleLabels() { showLabels = !showLabels; document.getElementById("lblToggle").firstChild.textContent = showLabels ? "Hide labels" : "Show labels"; }
+document.getElementById("bA").onclick = () => start("A");
+document.getElementById("bB").onclick = () => start("B");
+document.getElementById("bView").onclick = () => setView((viewIdx + 1) % VIEWS.length);
+document.getElementById("bReset").onclick = reset;
+document.getElementById("lblToggle").onclick = toggleLabels;
+window.addEventListener("keydown", e => {
+  const k = e.key.toLowerCase();
+  if (k === CONFIG.eventA.key.toLowerCase()) start("A"); else if (k === CONFIG.eventB.key.toLowerCase()) start("B");
+  else if (k === "1" || k === "2" || k === "3") setView(+k - 1); else if (k === "r") reset(); else if (k === "h") toggleLabels();
+});
+document.getElementById("title").textContent = CONFIG.title;
+document.getElementById("bA").firstChild.textContent = CONFIG.eventA.name;
+document.getElementById("bB").firstChild.textContent = CONFIG.eventB.name;
+
+function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+window.addEventListener("resize", resize);
+function render() { resize(); placeCamera(); animate3D(); renderer.render(scene, camera); drawLabels(); drawWaterfall(); drawTrace(); drawPanels(); }
+
+let last = null;
+function frame(ts) { if (last === null) last = ts; step((ts - last) / 1000); last = ts; render(); requestAnimationFrame(frame); }
+
+// still modes: run the simulation fast without rendering, then draw one frame and set the title to READY
+const still = { "#still": [null, 4, 0], "#astill": ["A", 9, 1], "#bstill": ["B", 12, 2] }[location.hash];
+setView(0);
+if (still) {
+  const [ev, secs, view] = still; setView(view); if (ev) start(ev);
+  for (let t = 0; t < secs; t += 0.05) step(0.05);
+  let n = 0;                            // keep drawing: a headless screenshot only captures a composited WebGL frame
+  (function hold() { render(); if (++n === 10) document.title = "READY"; requestAnimationFrame(hold); })();
+} else requestAnimationFrame(frame);
+</script>
+</body>
+</html>

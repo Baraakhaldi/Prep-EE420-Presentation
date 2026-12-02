@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Leak Demo</title>
+<link rel="stylesheet" href="assets/fonts.css">
+<style>
+:root{--turq:#115F66;--green:#009767;--beige:#ECE0C7;--sand:#AA8C6D;--yellow:#F0BA4F;--blue:#71B8D4;
+  --err:#DE5E5E;--orange:#E8742C;--ink:#1E2A2B;--panel:#0E4E54;--panel2:#0B4147;--muted:#A9C7C9}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--turq);color:#fff;font-family:Plex,'Segoe UI',sans-serif;overflow:hidden}
+header{height:58px;display:flex;align-items:center;gap:20px;padding:0 20px}
+header img{height:24px}
+header h1{font-family:KFUPM;font-weight:700;font-size:23px;margin:0;white-space:nowrap}
+header .sub{color:var(--beige);font-size:15px;white-space:nowrap}
+main{display:grid;grid-template-columns:1.6fr 1fr;gap:14px;padding:0 14px;height:calc(100% - 58px - 66px)}
+#view{position:relative;border-radius:14px;overflow:hidden;background:#E9E1CF;min-height:0}
+#view canvas{display:block}
+.label{position:absolute;transform:translate(-50%,-110%);font:600 13.5px Plex,'Segoe UI';color:var(--ink);
+  background:rgba(255,255,255,.92);padding:3px 10px;border-radius:6px;white-space:nowrap;pointer-events:none;
+  box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.label.err{background:var(--err);color:#fff}
+.label.warn{background:var(--yellow);color:var(--ink)}
+.label.fib{background:var(--orange);color:#fff}
+.label.cold{background:var(--blue);color:var(--ink)}
+#story{position:absolute;left:14px;top:14px;width:390px;background:rgba(11,65,71,.86);transition:opacity .25s;border-radius:12px;padding:12px 16px 10px;
+  box-shadow:0 4px 18px rgba(0,0,0,.25)}
+#story .k{font:600 11px Plex;letter-spacing:.14em;color:var(--yellow);text-transform:uppercase}
+#story h3{font-family:KFUPM;font-weight:700;font-size:19px;margin:2px 0 8px}
+#story ol{list-style:none;margin:0;padding:0}
+#story li{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.35;margin:0 0 7px;color:rgba(255,255,255,.45)}
+#story li i{flex:none;width:22px;height:22px;border-radius:50%;background:var(--panel);display:flex;align-items:center;justify-content:center;
+  font:600 12px Plex;font-style:normal;color:var(--muted)}
+#story li.done{color:rgba(255,255,255,.85)}
+#story li.done i{background:var(--green);color:#fff}
+#story li.now{color:#fff;font-weight:600}
+#story li.now i{background:var(--yellow);color:var(--ink)}
+#story li.bul i{background:var(--panel);color:var(--beige)}
+#story li.bul{color:#fff}
+#banner{position:absolute;right:14px;top:14px;transform:skewX(-5deg);color:#fff;
+  font-family:KFUPM;font-weight:700;font-size:23px;padding:10px 24px;border-radius:6px;display:none;white-space:nowrap;animation:pulse 1.2s infinite}
+#banner small{display:block;font-family:Plex;font-weight:600;font-size:13px;opacity:.95}
+#banner.leak{background:var(--err)}
+#banner.dig{background:var(--yellow);color:var(--ink);animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(222,94,94,.75)}70%{box-shadow:0 0 0 18px rgba(222,94,94,0)}100%{box-shadow:0 0 0 0 rgba(222,94,94,0)}}
+#view.nolabels #story,#view.nolabels .label{display:none!important}
+#lblBtn{position:absolute;right:14px;bottom:14px;font-size:16px;padding:12px 20px;background:var(--turq);color:#fff;box-shadow:0 3px 12px rgba(0,0,0,.25);z-index:5}
+#lblBtn.off{background:var(--yellow);color:var(--ink)}
+#hint{position:absolute;right:200px;bottom:20px;font-size:12.5px;color:var(--ink);background:rgba(255,255,255,.85);padding:5px 10px;border-radius:8px}
+aside{display:flex;flex-direction:column;gap:10px;min-height:0}
+.card{background:var(--panel);border-radius:14px;padding:10px 14px}
+.card h2{font-family:KFUPM;font-weight:700;font-size:17px;margin:0 0 4px}
+.card .note{font-size:12.5px;color:var(--muted);margin:0 0 6px}
+#wfCard{flex:1;display:flex;flex-direction:column;min-height:0}
+#wfBox{flex:1;display:flex;gap:6px;min-height:0}
+#wfAxisY{display:flex;flex-direction:column;justify-content:space-between;font-size:11.5px;color:var(--muted);text-align:right;width:38px}
+#wf{flex:1;width:100%;height:100%;image-rendering:pixelated;border-radius:6px;background:#0B3B40;min-height:0}
+#wfAxisX{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin:3px 0 0 44px}
+#wfXt{text-align:center;font-size:12px;color:var(--beige);margin-top:1px}
+#dts{width:100%;height:58px;display:block}
+#dtsTxt{font-size:12.5px;color:var(--beige);margin-top:2px}
+.cls{display:grid;grid-template-columns:90px 1fr 96px;align-items:center;gap:10px;margin:5px 0;font-size:14px}
+.bar{height:9px;background:var(--panel2);border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--green);transition:width .25s}
+.chip{font-size:12px;font-weight:600;padding:2px 8px;border-radius:4px;text-align:center;background:var(--panel2);color:var(--muted);transform:skewX(-5deg)}
+.chip.err{background:var(--err);color:#fff}.chip.warn{background:var(--yellow);color:var(--ink)}
+#log{list-style:none;margin:0;padding:0;font-size:12.5px;max-height:108px;overflow:hidden}
+#log li{padding:4px 0;border-top:1px solid rgba(255,255,255,.08);display:flex;gap:8px}
+#log li b{font-weight:600}
+#log .t{color:var(--muted);font-variant-numeric:tabular-nums}
+#log .e b{color:#ff9b93}#log .w b{color:var(--yellow)}#log .i b{color:var(--blue)}
+footer{height:66px;display:flex;align-items:center;gap:10px;padding:0 14px}
+button{font-family:Plex;font-weight:600;font-size:15px;color:#fff;background:var(--panel);border:0;padding:10px 18px;
+  border-radius:4px;cursor:pointer;transform:skewX(-5deg);white-space:nowrap}
+button span{display:inline-block;transform:skewX(5deg)}
+button:hover{filter:brightness(1.15)}
+button.ev{background:#147078}
+button.ev.on{background:var(--yellow);color:var(--ink)}
+button.ev.leak.on{background:var(--err);color:#fff}
+footer .sep{width:14px}
+footer .grow{flex:1}
+footer .fine{font-size:12.5px;color:var(--beige)}
+</style>
+</head>
+<body>
+<header>
+  <img src="assets/logo_negative.png" alt="KFUPM">
+  <h1>Live demo · the fiber listens to the pipe</h1>
+  <div class="sub">TTRA water line, Taif → Al Baha</div>
+</header>
+<main>
+  <section id="view">
+    <div id="story"><div class="k">What is happening</div><h3 id="stTitle"></h3><ol id="stSteps"></ol></div>
+    <div id="banner"></div>
+    <div id="hint">Drag to rotate · scroll to zoom</div>
+    <button id="lblBtn" title="Show or hide the labels (H)"><span>Hide labels (H)</span></button>
+  </section>
+  <aside>
+    <div class="card" id="wfCard">
+      <h2>What the fiber feels (DAS waterfall)</h2>
+      <p class="note">Each column = 10 m of pipe. A bright mark = vibration felt there. Newest at the top.</p>
+      <div id="wfBox"><div id="wfAxisY"><span>now</span><span>−5 s</span><span>−10 s</span><span>−15 s</span></div><canvas id="wf" width="100" height="300"></canvas></div>
+      <div id="wfAxisX"><span>36.9</span><span>37.1</span><span>37.3</span><span>37.5</span><span>37.7</span><span>37.9</span></div>
+      <div id="wfXt">distance along the pipe (km)</div>
+    </div>
+    <div class="card">
+      <h2>Soil temperature along the fiber</h2>
+      <canvas id="dts" width="600" height="72"></canvas>
+      <div id="dtsTxt">Normal: about 35 °C everywhere</div>
+    </div>
+    <div class="card">
+      <h2>What the software decides</h2>
+      <div class="cls"><span>Digging</span><div class="bar"><i id="bDig"></i></div><span class="chip" id="cDig">quiet</span></div>
+      <div class="cls"><span>Leak</span><div class="bar"><i id="bLeak"></i></div><span class="chip" id="cLeak">quiet</span></div>
+    </div>
+    <div class="card">
+      <h2>Alarms sent to the control room</h2>
+      <ul id="log"><li class="i"><span class="t">14:02:00</span><span><b>INFO</b> monitoring started · fiber healthy</span></li></ul>
+    </div>
+  </aside>
+</main>
+<footer>
+  <button class="ev" id="btnE"><span>Digging (E)</span></button>
+  <button class="ev leak" id="btnL"><span>Leak (L)</span></button>
+  <div class="sep"></div>
+  <button id="btn1"><span>View: pipe (1)</span></button>
+  <button id="btn2"><span>View: overview (2)</span></button>
+  <button id="btn3"><span>View: excavator (3)</span></button>
+  <button id="btnR"><span>Reset (R)</span></button>
+  <div class="grow"></div>
+  <div class="fine">Simulation built for EE 420 · follows the TTRA layout · not real data</div>
+</footer>
+
+<script src="lib/three.min.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+// ------------------------------------------------------------------ constants (1 unit = 1 m)
+const NB = 100, KM0 = 36.9, BIN = 0.01, ZREF = 37.42;          // waterfall window: 36.9-37.9 km in 10 m bins
+const binOfZ = z => Math.floor((ZREF + z / 1000 - KM0) / BIN);
+const zOfBin = i => (KM0 + i * BIN - ZREF) * 1000;
+const kmOfBin = i => (KM0 + (i + .5) * BIN).toFixed(2);
+const PY = -1.508, PR = 0.508;                                  // 40-in pipe, 1 m cover
+const deg = Math.PI / 180;
+const DX = Math.sin(60 * deg) * (PR + 0.22), DY = PY + Math.cos(60 * deg) * (PR + 0.22);   // duct at 2 o'clock
+const LZ = 3, LX = PR * Math.sin(120 * deg), LY = PY + PR * Math.cos(120 * deg);           // leak at 4 o'clock
+const LEAKBIN = binOfZ(LZ), DIGZ = -60, DIGBIN = binOfZ(DIGZ);
+const HOLE = 4, TH = 0.3;                                        // fixed leak size (mm) and detection threshold
+const COL = {turq: 0x115F66, yellow: 0xF0BA4F, err: 0xDE5E5E, sand: 0xD7C29A};
+
+// ------------------------------------------------------------------ renderer / scene
+const view = $('#view');
+const renderer = new THREE.WebGLRenderer({antialias: true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+view.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xE9E1CF);
+scene.fog = new THREE.Fog(0xE9E1CF, 90, 270);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 800);
+scene.add(new THREE.HemisphereLight(0xffffff, 0xC9B48A, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.7);
+sun.position.set(30, 50, 25); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {left: -80, right: 80, top: 80, bottom: -80, near: 1, far: 220});
+scene.add(sun);
+const std = (color, o = {}) => new THREE.MeshStandardMaterial(Object.assign({color, roughness: .85, metalness: 0}, o));
+function mesh(geo, mat, x = 0, y = 0, z = 0, parent = scene) {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m;
+}
+const shadow = m => { m.castShadow = true; return m; };
+
+// ------------------------------------------------------------------ ground
+const soilFaceTex = (() => {
+  const c = document.createElement('canvas'); c.width = 1200; c.height = 120;
+  const g = c.getContext('2d'), s = 20, X = x => (x + 30) * s, Y = y => -y * s;
+  g.fillStyle = '#D9C49C'; g.fillRect(0, 0, 1200, 120);
+  g.fillStyle = '#CDB487'; g.fillRect(0, Y(-2.2), 1200, 120);
+  g.fillStyle = '#C2A77A'; g.fillRect(0, Y(-4.2), 1200, 120);
+  g.fillStyle = '#E6D6B3';
+  g.beginPath(); g.moveTo(X(-2.4), 0); g.lineTo(X(2.4), 0); g.lineTo(X(1.5), Y(-2.6)); g.lineTo(X(-1.5), Y(-2.6)); g.closePath(); g.fill();
+  g.strokeStyle = '#B79E72'; g.lineWidth = 2; g.stroke();
+  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(120,95,60,${Math.random() * .25})`; g.fillRect(Math.random() * 1200, Math.random() * 120, 2, 2); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const slice = mesh(new THREE.BoxGeometry(60, 6, 8), std(COL.sand), 0, -3, -4); slice.receiveShadow = true;
+mesh(new THREE.PlaneGeometry(60, 6), new THREE.MeshStandardMaterial({map: soilFaceTex, roughness: .95}), 0, -3, 0.02);
+for (const [d, z] of [[110, 55], [102, -59]]) {             // "x-ray" soil so the buried pipe stays visible
+  mesh(new THREE.BoxGeometry(60, 6, d), std(COL.sand, {transparent: true, opacity: .08, depthWrite: false}), 0, -3, z);
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(60, 6, d)),
+    new THREE.LineBasicMaterial({color: 0xB79E72, transparent: true, opacity: .45}));
+  e.position.set(0, -3, z); scene.add(e);
+  const top = mesh(new THREE.PlaneGeometry(60, d), std(0xDCC9A1, {transparent: true, opacity: .38, depthWrite: false}), 0, 0, z);
+  top.rotation.x = -Math.PI / 2;
+}
+const desert = std(0xDCC9A1);
+for (const [w, d, x, z] of [[180, 420, -120, 0], [180, 420, 120, 0], [60, 200, 0, -210], [60, 200, 0, 210]]) {
+  const p = mesh(new THREE.PlaneGeometry(w, d), desert, x, 0, z); p.rotation.x = -Math.PI / 2; p.receiveShadow = true;
+}
+const road = mesh(new THREE.PlaneGeometry(4, 420), std(0x8E8A84, {roughness: .95}), 14, 0.02, 0); road.rotation.x = -Math.PI / 2; road.receiveShadow = true;
+
+// ------------------------------------------------------------------ pipe, duct, cable bins
+const pipe = shadow(mesh(new THREE.CylinderGeometry(PR, PR, 220, 64), std(0x2F6DB5, {roughness: .45, metalness: .2}), 0, PY, 0));
+pipe.rotation.x = Math.PI / 2;
+for (let z = -108; z <= 108; z += 12) mesh(new THREE.TorusGeometry(PR + 0.005, 0.025, 8, 64), std(0x6B7778, {metalness: .4}), 0, PY, z);
+const duct = mesh(new THREE.CylinderGeometry(0.07, 0.07, 220, 20, 1, true),
+  std(0xE8742C, {transparent: true, opacity: .6, side: THREE.DoubleSide, depthWrite: false}), DX, DY, 0);
+duct.rotation.x = Math.PI / 2;
+const cable = {};
+for (let i = 0; i < NB; i++) {
+  const z0 = zOfBin(i); if (z0 < -110 || z0 + 10 > 110) continue;
+  const m = mesh(new THREE.CylinderGeometry(0.04, 0.04, 9.4, 12), std(COL.turq, {emissive: 0x000000}), DX, DY, z0 + 5);
+  m.rotation.x = Math.PI / 2; cable[i] = m;
+}
+mesh(new THREE.BoxGeometry(0.15, 0.01, 220), std(COL.yellow, {transparent: true, opacity: .5}), -0.3, -0.35, 0);   // warning tape
+for (let z = -100; z <= 100; z += 25) {
+  shadow(mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.2, 10), std(0xE8892E), -2.5, 0.6, z));
+  mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.2, 10), std(0xffffff), -2.5, 1.1, z);
+}
+
+// ------------------------------------------------------------------ leak: crack, jet, sound shells, cold zone
+const crack = mesh(new THREE.BoxGeometry(0.06, 0.02, 0.35), std(0x120c08), LX, LY, LZ);
+crack.rotation.z = -30 * deg; crack.visible = false;
+const NJ = 500, jetPos = new Float32Array(NJ * 3), jetVel = new Float32Array(NJ * 3), jetLife = new Float32Array(NJ);
+const jetGeo = new THREE.BufferGeometry(); jetGeo.setAttribute('position', new THREE.BufferAttribute(jetPos, 3));
+const jet = new THREE.Points(jetGeo, new THREE.PointsMaterial({color: 0x5FB3D6, size: 0.05, transparent: true, opacity: .9}));
+jet.visible = false; scene.add(jet);
+const shells = [];
+for (let k = 0; k < 7; k++) {
+  const m = mesh(new THREE.SphereGeometry(1, 40, 20), new THREE.MeshBasicMaterial({color: COL.err, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide}), LX, LY, LZ);
+  m.visible = false; m.userData.age = 99; shells.push(m);
+}
+const cold = mesh(new THREE.SphereGeometry(1, 40, 20), new THREE.MeshBasicMaterial({color: 0x4FA3C7, transparent: true, opacity: 0, depthWrite: false}), LX, LY - 0.3, LZ);
+cold.scale.y = 0.75; cold.visible = false;
+
+// ------------------------------------------------------------------ excavator (local +x points toward the pipe)
+const exc = new THREE.Group(); exc.position.set(-7.5, 0, DIGZ); scene.add(exc); exc.visible = false;
+const YEL = std(0xF2B233, {roughness: .5, metalness: .1}), YEL2 = std(0xD9961C, {roughness: .55}), DARK = std(0x2A2A2A, {roughness: .9}),
+  STEEL = std(0x7F898C, {roughness: .35, metalness: .7}), CHROME = std(0xDDE3E6, {roughness: .12, metalness: .95}),
+  GLASS = new THREE.MeshStandardMaterial({color: 0x5E7E89, roughness: .05, metalness: .3, transparent: true, opacity: .6});
+for (const z of [-1.05, 1.05]) {                         // tracks
+  shadow(mesh(new THREE.BoxGeometry(3.4, 0.62, 0.62), DARK, 0, 0.42, z, exc));
+  for (const x of [-1.7, 1.7]) { const w = shadow(mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.62, 20), DARK, x, 0.42, z, exc)); w.rotation.x = Math.PI / 2; }
+  for (let x = -1.1; x <= 1.11; x += 0.55) { const r = mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.64, 12), STEEL, x, 0.2, z, exc); r.rotation.x = Math.PI / 2; }
+  for (let x = -1.6; x <= 1.61; x += 0.2) mesh(new THREE.BoxGeometry(0.08, 0.05, 0.64), DARK, x, 0.76, z, exc);
+}
+mesh(new THREE.BoxGeometry(1.6, 0.35, 1.5), DARK, 0, 0.55, 0, exc);
+mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.2, 24), STEEL, 0, 0.82, 0, exc);
+const house = new THREE.Group(); house.position.set(0, 0.92, 0); exc.add(house);
+shadow(mesh(new THREE.BoxGeometry(2.6, 0.9, 2.3), YEL, -0.25, 0.45, 0, house));
+shadow(mesh(new THREE.BoxGeometry(0.55, 0.95, 2.3), YEL2, -1.8, 0.48, 0, house));      // counterweight
+shadow(mesh(new THREE.BoxGeometry(1.4, 0.22, 1.9), YEL2, -0.95, 1.0, 0.1, house));      // engine cover
+mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.6, 10), DARK, -0.7, 1.35, 0.75, house);   // exhaust
+const cab = new THREE.Group(); cab.position.set(0.5, 0.9, -0.62); house.add(cab);
+shadow(mesh(new THREE.BoxGeometry(1.15, 0.3, 0.95), YEL, 0, 0.15, 0, cab));
+mesh(new THREE.BoxGeometry(1.05, 1.05, 0.85), GLASS, 0, 0.82, 0, cab);
+for (const [x, z] of [[-0.55, -0.45], [0.55, -0.45], [-0.55, 0.45], [0.55, 0.45]]) mesh(new THREE.BoxGeometry(0.07, 1.1, 0.07), YEL, x, 0.82, z, cab);
+shadow(mesh(new THREE.BoxGeometry(1.2, 0.08, 1.0), YEL, 0, 1.4, 0, cab));
+const boomG = new THREE.Group(); boomG.position.set(0.95, 0.75, 0.35); house.add(boomG);
+const seg1 = shadow(mesh(new THREE.BoxGeometry(2.3, 0.42, 0.36), YEL, 1.1, 0.12, 0, boomG)); seg1.rotation.z = 0.12;
+const seg2 = shadow(mesh(new THREE.BoxGeometry(2.1, 0.36, 0.34), YEL, 3.15, 0.12, 0, boomG)); seg2.rotation.z = -0.1;
+const bc = mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.5, 12), STEEL, 0.8, -0.3, 0, boomG); bc.rotation.z = Math.PI / 2 + 0.25;
+const br = mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 10), CHROME, 1.75, -0.08, 0, boomG); br.rotation.z = Math.PI / 2 + 0.25;
+const ac = mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.6, 12), STEEL, 2.6, 0.45, 0, boomG); ac.rotation.z = Math.PI / 2;
+const armG = new THREE.Group(); armG.position.set(4.2, 0, 0); boomG.add(armG);
+shadow(mesh(new THREE.BoxGeometry(2.6, 0.3, 0.28), YEL, 1.3, 0, 0, armG));
+const kc = mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.3, 10), CHROME, 1.3, 0.22, 0, armG); kc.rotation.z = Math.PI / 2;
+const bucketG = new THREE.Group(); bucketG.position.set(2.6, 0, 0); armG.add(bucketG);
+shadow(mesh(new THREE.BoxGeometry(0.08, 0.75, 0.95), DARK, 0.1, -0.35, 0, bucketG));
+shadow(mesh(new THREE.BoxGeometry(0.75, 0.08, 0.95), DARK, 0.45, -0.72, 0, bucketG));
+for (const z of [-0.47, 0.47]) mesh(new THREE.BoxGeometry(0.75, 0.75, 0.05), DARK, 0.4, -0.36, z, bucketG);
+const teeth = [];
+for (let k = 0; k < 5; k++) teeth.push(mesh(new THREE.BoxGeometry(0.18, 0.06, 0.09), STEEL, 0.88, -0.72, -0.38 + k * 0.19, bucketG));
+const pit = mesh(new THREE.CircleGeometry(1.1, 32), std(0x8C6A42), -3.3, 0.03, DIGZ); pit.rotation.x = -Math.PI / 2; pit.visible = false;
+const pile = shadow(mesh(new THREE.ConeGeometry(1.4, 0.9, 20), std(0xB08A5A), -5.2, 0.45, DIGZ - 5.0)); pile.visible = false;
+const rocks = [];
+for (let k = 0; k < 6; k++) rocks.push(shadow(mesh(new THREE.DodecahedronGeometry(0.16 + Math.random() * 0.12), std(0x9C8B74),
+  -3.3 + (Math.random() - .5) * 3, 0.12, DIGZ + (Math.random() - .5) * 3)));
+rocks.forEach(r => r.visible = false);
+const rings = [];
+for (let k = 0; k < 4; k++) {
+  const m = mesh(new THREE.RingGeometry(0.9, 1, 64), new THREE.MeshBasicMaterial({color: COL.err, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false}), 0, 0.06, 0);
+  m.rotation.x = -Math.PI / 2; m.visible = false; m.userData.age = 99; rings.push(m);
+}
+const ND = 90, dustPos = new Float32Array(ND * 3), dustVel = new Float32Array(ND * 3);
+const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({color: 0xA98654, size: 0.13, transparent: true, opacity: 0}));
+scene.add(dust);
+
+// ------------------------------------------------------------------ labels anchored in 3D
+const labels = [];
+function label(text, pos, cls = '', when = () => true) {
+  const el = document.createElement('div'); el.className = 'label ' + cls; el.textContent = text; view.appendChild(el);
+  const l = {el, pos, when}; labels.push(l); return l;
+}
+const S = {t: 0, leak: false, leakT0: 0, dig: false, digT: 0, digPulse: 0, strikes: 0, lastStrike: -9, dT: 0, rowAcc: 0, clsAcc: 0,
+  leakState: 'quiet', leakHold: 0, digAlarm: false, focus: null, ds: 0};
+const camClose = () => cam.r < 30;
+label('40-in water pipe', new THREE.Vector3(0, PY + PR + 0.1, -2), '', camClose);
+label('Fiber cable in duct · 2 o’clock', new THREE.Vector3(DX, DY + 0.12, -5), '', camClose);
+label('~1 m soil cover', new THREE.Vector3(-1.7, -0.45, 0.05), '', camClose);
+label('Leak: water jet', new THREE.Vector3(LX + 0.15, LY - 0.25, LZ), 'err', () => S.leak);
+label('Its hiss spreads through the soil', new THREE.Vector3(LX - 0.6, LY + 1.4, LZ - 0.5), 'err', () => S.leak && S.t - S.leakT0 > 0.8);
+label('Fiber feels it here · km ' + kmOfBin(LEAKBIN), new THREE.Vector3(DX, DY + 0.15, 8.5), 'fib', () => S.leak && glow[LEAKBIN] > 0.25);
+const coldL = label('', new THREE.Vector3(LX - 0.8, LY - 1.1, LZ + 0.6), 'cold', () => S.leak && S.dT > 0.3);
+label('Excavator · digging ~2.5 m from the pipe', new THREE.Vector3(-3.6, 5.2, DIGZ), 'warn', () => S.dig);
+const strikeL = label('Bucket strike → shock wave in the ground', new THREE.Vector3(), 'warn', () => S.dig && S.t - S.lastStrike < 1.3);
+label('Fiber feels it here · km ' + kmOfBin(DIGBIN), new THREE.Vector3(DX, DY + 0.15, zOfBin(DIGBIN) + 5), 'fib', () => S.dig && glow[DIGBIN] > 0.25);
+
+// ------------------------------------------------------------------ story card
+const STORIES = {
+  idle: {kick: 'The scene', title: 'A buried water pipe with a fiber beside it', bullets: true, steps: [
+    'Blue tube: the 40-inch water pipe, about 1 m underground.',
+    'Orange line: the fiber cable in its duct, at 2 o’clock.',
+    'Right side: everything the control room learns from the fiber.',
+    'Press Digging (E) or Leak (L) to start.']},
+  dig: {kick: 'Digging near the pipe', title: 'An intrusion is caught early', steps: [
+    'An excavator starts digging about 2.5 m from the pipe.',
+    'Each bucket strike sends a shock wave through the ground.',
+    'The fiber at km ' + kmOfBin(DIGBIN) + ' feels it: one bright dot on the waterfall per strike.',
+    'Same spot + repeated strikes = digging → alarm. A team is sent before the pipe is hit.']},
+  leak: {kick: 'A leak in the pipe', title: 'A leak is found and located', steps: [
+    'A pipe joint starts leaking: water sprays into the soil.',
+    'The leak hisses non-stop; the sound reaches the fiber 30 cm away.',
+    'The waterfall shows a steady bright line at one spot → “possible leak”.',
+    'The wet soil cools: the temperature line dips at the same spot.',
+    'Sound + temperature agree → LEAK alarm at km ' + kmOfBin(LEAKBIN) + ' ± 10 m.']},
+};
+function storyDone(key) {
+  if (key === 'dig') return [S.dig, S.strikes >= 1, S.strikes >= 2, S.digAlarm];
+  if (key === 'leak') return [S.leak, S.t - S.leakT0 > 1, S.leakState !== 'quiet', S.dT > 0.5, S.leakState === 'confirmed'];
+  return [];
+}
+let lastStoryHTML = '';
+function updateStory() {
+  const key = (S.focus && S[S.focus]) ? S.focus : S.leak ? 'leak' : S.dig ? 'dig' : 'idle';
+  const st = STORIES[key];
+  let html;
+  if (st.bullets) html = st.steps.map(t => `<li class="bul"><i>•</i><span>${t}</span></li>`).join('');
+  else {
+    const done = storyDone(key); let cur = done.findIndex(d => !d); if (cur < 0) cur = done.length;
+    html = st.steps.map((t, i) => `<li class="${i < cur && done[i] ? 'done' : i === cur ? 'now' : ''}"><i>${done[i] ? '✓' : i + 1}</i><span>${t}</span></li>`).join('');
+  }
+  html = `<div class="k">${st.kick}</div><h3>${st.title}</h3><ol>${html}</ol>`;
+  if (html !== lastStoryHTML) { $('#story').innerHTML = html; lastStoryHTML = html; }
+}
+
+// ------------------------------------------------------------------ camera
+const cam = {target: new THREE.Vector3(), r: 10, th: .8, ph: 1.15};
+const goal = {target: new THREE.Vector3(), r: 10, th: .8, ph: 1.15};
+const PRESETS = {
+  1: {target: [0.4, -1.4, 4], r: 12, th: .5, ph: 1.12},
+  2: {target: [-2, -1, -28], r: 88, th: .95, ph: .92},
+  3: {target: [-4.5, 0.6, DIGZ], r: 22, th: 0.75, ph: 1.12},
+};
+function preset(n, instant = false) {
+  const p = PRESETS[n]; goal.target.set(...p.target); goal.r = p.r; goal.th = p.th; goal.ph = p.ph;
+  if (instant) { cam.target.copy(goal.target); cam.r = goal.r; cam.th = goal.th; cam.ph = goal.ph; }
+}
+preset(1, true);
+let drag = null;
+renderer.domElement.addEventListener('pointerdown', e => { drag = {x: e.clientX, y: e.clientY}; renderer.domElement.setPointerCapture(e.pointerId); });
+renderer.domElement.addEventListener('pointerup', () => drag = null);
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!drag) return;
+  goal.th -= (e.clientX - drag.x) * .005; goal.ph = Math.min(1.5, Math.max(.15, goal.ph - (e.clientY - drag.y) * .005));
+  drag = {x: e.clientX, y: e.clientY};
+});
+renderer.domElement.addEventListener('wheel', e => { e.preventDefault(); goal.r = Math.min(160, Math.max(3, goal.r * (e.deltaY > 0 ? 1.12 : 0.89))); }, {passive: false});
+function updateCamera(dt) {
+  const k = 1 - Math.exp(-dt * 4);
+  cam.target.lerp(goal.target, k); cam.r += (goal.r - cam.r) * k; cam.th += (goal.th - cam.th) * k; cam.ph += (goal.ph - cam.ph) * k;
+  camera.position.set(cam.target.x + cam.r * Math.sin(cam.ph) * Math.sin(cam.th), cam.target.y + cam.r * Math.cos(cam.ph),
+    cam.target.z + cam.r * Math.sin(cam.ph) * Math.cos(cam.th));
+  camera.lookAt(cam.target);
+}
+
+// ------------------------------------------------------------------ fiber data (waterfall rows)
+const ROWS = 300, hist = new Float32Array(ROWS * NB);
+let head = 0;
+const energy = new Float32Array(NB), glow = new Float32Array(NB), temps = new Float32Array(NB);
+const tempBase = Float32Array.from({length: NB}, (_, i) => 35 + 0.25 * Math.sin(i * 0.37) + 0.12 * Math.sin(i * 1.9));
+function computeRow() {
+  const leakA = (0.35 + HOLE / 8 * 0.6) * Math.min(1, (S.t - S.leakT0) / 1.2);
+  for (let i = 0; i < NB; i++) {
+    let e = 0.05 + 0.07 * Math.random();
+    if (S.leak) { const d = Math.abs(i - LEAKBIN); e += leakA * (d === 0 ? 1 : d === 1 ? .3 : 0) * (.8 + .2 * Math.random()); }
+    if (S.dig) { const d = Math.abs(i - DIGBIN); e += S.digPulse * (d === 0 ? 1 : d === 1 ? .4 : 0); }
+    energy[i] = Math.min(1, e);
+  }
+  head = (head - 1 + ROWS) % ROWS;
+  hist.set(energy, head * NB);
+}
+const row = (r, i) => hist[((head + r) % ROWS) * NB + i];
+const wf = $('#wf'), wctx = wf.getContext('2d'), wimg = wctx.createImageData(NB, 1);
+const STOPS = [[0, [11, 59, 64]], [.25, [17, 95, 102]], [.5, [0, 151, 103]], [.75, [240, 186, 79]], [1, [255, 255, 255]]];
+function cmap(v) {
+  for (let k = 1; k < STOPS.length; k++) if (v <= STOPS[k][0]) {
+    const [p0, c0] = STOPS[k - 1], [p1, c1] = STOPS[k], f = (v - p0) / (p1 - p0);
+    return c0.map((c, j) => c + f * (c1[j] - c));
+  }
+  return STOPS[STOPS.length - 1][1];
+}
+function drawWaterfallRow() {
+  wctx.drawImage(wf, 0, 0, NB, ROWS - 1, 0, 1, NB, ROWS - 1);
+  for (let i = 0; i < NB; i++) { const c = cmap(energy[i]); wimg.data.set([c[0], c[1], c[2], 255], i * 4); }
+  wctx.putImageData(wimg, 0, 0);
+}
+wctx.fillStyle = '#0B3B40'; wctx.fillRect(0, 0, NB, ROWS);
+const dts = $('#dts'), dctx = dts.getContext('2d');
+function drawDTS() {
+  const W = dts.width, H = dts.height, lo = 31.4, hi = 36.4, X = i => (i + .5) / NB * W, Yt = v => H - 8 - (v - lo) / (hi - lo) * (H - 16);
+  dctx.clearRect(0, 0, W, H);
+  dctx.strokeStyle = 'rgba(255,255,255,.12)'; dctx.lineWidth = 1;
+  for (const v of [32, 34, 36]) { dctx.beginPath(); dctx.moveTo(40, Yt(v)); dctx.lineTo(W, Yt(v)); dctx.stroke(); }
+  dctx.fillStyle = 'rgba(169,199,201,.85)'; dctx.font = '600 13px Plex';
+  for (const v of [32, 34, 36]) dctx.fillText(v + ' °C', 0, Yt(v) + 4);
+  dctx.strokeStyle = '#F0BA4F'; dctx.lineWidth = 3; dctx.beginPath();
+  for (let i = 0; i < NB; i++) { const x = 40 + (X(i) / W) * (W - 40); (i ? dctx.lineTo : dctx.moveTo).call(dctx, x, Yt(temps[i])); }
+  dctx.stroke();
+  if (S.dT > 0.3) { const x = 40 + (X(LEAKBIN) / W) * (W - 40); dctx.fillStyle = '#71B8D4'; dctx.beginPath(); dctx.arc(x, Yt(temps[LEAKBIN]), 6, 0, 7); dctx.fill(); }
+}
+
+// ------------------------------------------------------------------ the software's decision (only uses the fiber data)
+const clock = () => { const s = 2 * 60 + Math.floor(S.t); return `14:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+function log(cls, tag, msg) {
+  const li = document.createElement('li'); li.className = cls;
+  li.innerHTML = `<span class="t">${clock()}</span><span><b>${tag}</b> ${msg}</span>`;
+  $('#log').prepend(li);
+  while ($('#log').children.length > 5) $('#log').lastChild.remove();
+}
+function setCls(id, score, chip, cls) {
+  $('#b' + id).style.width = Math.round(score * 100) + '%';
+  $('#b' + id).style.background = cls === 'err' ? '#DE5E5E' : cls === 'warn' ? '#F0BA4F' : '#009767';
+  const c = $('#c' + id); c.textContent = chip; c.className = 'chip ' + (cls || '');
+}
+function classify(dt) {
+  const N = 60;
+  const frac = new Float32Array(NB), trans = new Uint8Array(NB);
+  for (let i = 0; i < NB; i++) {
+    let on = 0, prev = row(0, i) > TH;
+    for (let r = 0; r < N; r++) { const a = row(r, i) > TH; on += a; if (a !== prev) trans[i]++; prev = a; }
+    frac[i] = on / N;
+  }
+  let lb = -1, lf = 0;                               // steady + one spot = leak
+  for (let i = 0; i < NB; i++) if (frac[i] > lf && trans[i] < 6) { lf = frac[i]; lb = i; }
+  const leakLike = lf > 0.85;
+  S.leakHold = leakLike ? S.leakHold + dt : 0;
+  const leakScore = leakLike ? Math.min(1, 0.6 * lf + 0.4 * Math.min(1, S.dT / 1.5)) : lf * 0.5;
+  if (S.leakHold > 1.5 && S.leakState === 'quiet') { S.leakState = 'suspected'; log('w', 'POSSIBLE LEAK', `steady sound at km ${kmOfBin(lb)} · checking temperature`); }
+  if (S.leakState === 'suspected' && S.dT > 1.0) {
+    S.leakState = 'confirmed';
+    log('e', 'LEAK', `km ${kmOfBin(lb)} ± 10 m · sound + temperature (−${S.dT.toFixed(1)} °C) · isolate section`);
+  }
+  setCls('Leak', leakScore, S.leakState === 'confirmed' ? 'LEAK' : S.leakState === 'suspected' ? 'possible' : 'quiet',
+    S.leakState === 'confirmed' ? 'err' : S.leakState === 'suspected' ? 'warn' : '');
+  let db = -1, ds = 0;                               // repeated strong hits at one spot = digging
+  for (let i = 0; i < NB; i++) {
+    if (leakLike && Math.abs(i - lb) <= 1) continue;
+    let peak = 0, hits = 0, prevHi = false;
+    for (let r = 0; r < 2 * N; r++) { const v = row(r, i), hi = v > 0.75; peak = Math.max(peak, v); if (hi && !prevHi) hits++; prevHi = hi; }
+    if (peak > 0.75 && hits >= 2 && frac[i] < 0.6 && hits > ds) { ds = hits; db = i; }
+  }
+  S.ds = S.ds * 0.6 + Math.min(1, ds / 3) * 0.4;
+  if (S.ds > 0.6 && !S.digAlarm && S.dig) { S.digAlarm = true; log('w', 'DIGGING', `repeated strikes at km ${kmOfBin(db)} · maintenance team sent`); }
+  setCls('Dig', S.ds, S.ds > 0.6 ? 'DIGGING' : 'quiet', S.ds > 0.6 ? 'warn' : '');
+}
+function updateBanner() {
+  const b = $('#banner');
+  if (S.leakState === 'confirmed') { b.className = 'leak'; b.innerHTML = `LEAK · km ${kmOfBin(LEAKBIN)} ± 10 m<small>sound + temperature agree · sent to SCADA</small>`; b.style.display = 'block'; }
+  else if (S.digAlarm && S.dig) { b.className = 'dig'; b.innerHTML = `DIGGING · km ${kmOfBin(DIGBIN)}<small>team sent before the pipe is hit</small>`; b.style.display = 'block'; }
+  else b.style.display = 'none';
+}
+
+// ------------------------------------------------------------------ controls
+const btn = id => $('#btn' + id);
+function setLeak(on) {
+  S.leak = on; btn('L').classList.toggle('on', on);
+  crack.visible = jet.visible = on;
+  if (on) { S.leakT0 = S.t; S.focus = 'leak'; preset(1); log('i', 'EVENT', `pipe joint starts leaking at km ${kmOfBin(LEAKBIN)}`); }
+  else { S.dT = 0; S.leakState = 'quiet'; S.leakHold = 0; cold.visible = false; log('i', 'INFO', 'leak repaired'); }
+}
+function setDig(on) {
+  S.dig = on; btn('E').classList.toggle('on', on);
+  exc.visible = pit.visible = pile.visible = on; rocks.forEach(r => r.visible = on);
+  if (on) { S.digT = 0; S.strikes = 0; S.digAlarm = false; S.focus = 'dig'; preset(3); log('i', 'EVENT', `excavator arrives near km ${kmOfBin(DIGBIN)}`); }
+  else { S.digAlarm = false; log('i', 'INFO', 'excavator stopped and left'); }
+}
+function reset() {
+  if (S.leak) setLeak(false); if (S.dig) setDig(false);
+  S.focus = null; S.ds = 0; hist.fill(0); wctx.fillStyle = '#0B3B40'; wctx.fillRect(0, 0, NB, ROWS);
+  setCls('Leak', 0, 'quiet', ''); setCls('Dig', 0, 'quiet', '');
+  $('#log').innerHTML = ''; log('i', 'INFO', 'monitoring started · fiber healthy'); preset(1);
+}
+btn('L').onclick = () => setLeak(!S.leak);
+btn('E').onclick = () => setDig(!S.dig);
+btn('R').onclick = reset;
+for (const n of [1, 2, 3]) btn(n).onclick = () => preset(n);
+function toggleLabels() {
+  const off = view.classList.toggle('nolabels'); const b = $('#lblBtn');
+  b.classList.toggle('off', off); b.firstChild.textContent = off ? 'Show labels (H)' : 'Hide labels (H)'; b.blur();
+}
+$('#lblBtn').onclick = toggleLabels;
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'l') setLeak(!S.leak); else if (k === 'e') setDig(!S.dig); else if (k === 'r') reset(); else if (k === 'h') toggleLabels();
+  else if (k === '1' || k === '2' || k === '3') preset(+k);
+});
+function resize() { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+// ------------------------------------------------------------------ excavator motion: dig (2 strikes) → lift → swing → dump → swing back
+const lerp = (a, b, f) => a + (b - a) * f, ease = f => f * f * (3 - 2 * f), seg = (p, a, b) => ease(Math.min(1, Math.max(0, (p - a) / (b - a))));
+const UP = {b: 0.8, a: -1.4, c: -0.9}, DOWN = {b: 0.35, a: -1.94, c: 0.2};
+function digPose(p) {
+  let f;
+  if (p < 0.25) f = seg(p, 0, 0.25);
+  else if (p < 0.36) f = 1 - 0.18 * Math.sin(Math.PI * (p - 0.25) / 0.11);
+  else f = 1 - seg(p, 0.36, 0.5);
+  const pose = {b: lerp(UP.b, DOWN.b, f), a: lerp(UP.a, DOWN.a, f), c: lerp(UP.c, DOWN.c, f)};
+  pose.yaw = 1.15 * (seg(p, 0.5, 0.62) - seg(p, 0.74, 0.86));
+  if (p > 0.62 && p < 0.74) pose.c = lerp(UP.c, 0.8, Math.sin(Math.PI * (p - 0.62) / 0.12));
+  return pose;
+}
+const tmp = new THREE.Vector3(), glowCol = new THREE.Color();
+let dustAge = 9;
+function strike() {
+  S.digPulse = 1; S.strikes++; S.lastStrike = S.t;
+  teeth[2].getWorldPosition(tmp);
+  strikeL.pos.set(tmp.x, 1.6, tmp.z);
+  const r = rings.find(r => r.userData.age > 1.2) || rings[0];
+  r.position.set(tmp.x, 0.06, tmp.z); r.userData.age = 0; r.visible = true;
+  for (let k = 0; k < ND; k++) {
+    dustPos.set([tmp.x, 0.1, tmp.z], k * 3);
+    dustVel.set([(Math.random() - .5) * 3, 1 + Math.random() * 2.5, (Math.random() - .5) * 3], k * 3);
+  }
+  dustAge = 0;
+}
+
+// ------------------------------------------------------------------ main loop
+let last = performance.now(), shellTimer = 0, uiAcc = 0;
+function frame(now) {
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = Math.max(last, now); S.t += dt;
+
+  if (S.dig) {
+    const T = 2.6, p0 = (S.digT % T) / T; S.digT += dt; const p1 = (S.digT % T) / T;
+    for (const sp of [0.25, 0.36]) if (p0 < sp && p1 >= sp) strike();
+    const pose = digPose(p1);
+    boomG.rotation.z = pose.b; armG.rotation.z = pose.a; bucketG.rotation.z = pose.c; house.rotation.y = pose.yaw;
+  }
+  S.digPulse *= Math.exp(-dt / 0.18);
+  for (const r of rings) {
+    r.userData.age += dt; const a = r.userData.age;
+    if (a > 1.2) { r.visible = false; continue; }
+    r.scale.setScalar(0.5 + a * 6); r.material.opacity = 0.6 * (1 - a / 1.2);
+  }
+  dustAge += dt;
+  if (dustAge < 0.9) {
+    for (let k = 0; k < ND; k++) { dustVel[k * 3 + 1] -= 6 * dt; for (let j = 0; j < 3; j++) dustPos[k * 3 + j] += dustVel[k * 3 + j] * dt; }
+    dustGeo.attributes.position.needsUpdate = true; dust.material.opacity = 0.85 * (1 - dustAge / 0.9);
+  } else dust.material.opacity = 0;
+
+  if (S.leak) {
+    for (let k = 0; k < NJ; k++) {
+      if (jetLife[k] <= 0) {
+        jetLife[k] = 0.3 + Math.random() * 0.5;
+        jetPos.set([LX, LY, LZ + (Math.random() - .5) * .25], k * 3);
+        const sp = 2.2 + Math.random() * 2;
+        jetVel.set([(0.866 + (Math.random() - .5) * .7) * sp, (-0.5 + (Math.random() - .5) * .7) * sp, (Math.random() - .5) * 1.2], k * 3);
+      }
+      jetLife[k] -= dt; jetVel[k * 3 + 1] -= 3 * dt;
+      for (let j = 0; j < 3; j++) jetPos[k * 3 + j] += jetVel[k * 3 + j] * dt;
+    }
+    jetGeo.attributes.position.needsUpdate = true;
+    shellTimer -= dt;
+    if (shellTimer <= 0) { shellTimer = 0.35; const sh = shells.find(s => s.userData.age > 1.4) || shells[0]; sh.userData.age = 0; sh.visible = true; }
+    if (S.t - S.leakT0 > 4) S.dT += (3.0 - S.dT) * dt / 7;      // the soaked soil cools slowly, after a few seconds
+  }
+  for (const sh of shells) {
+    sh.userData.age += dt; const a = sh.userData.age;
+    if (a > 1.4) { sh.visible = false; continue; }
+    sh.scale.setScalar(0.1 + a * 2.3); sh.material.opacity = 0.3 * (1 - a / 1.4);
+  }
+  cold.visible = S.leak && S.dT > 0.05;
+  cold.scale.set(0.5 + S.dT * 0.45, (0.5 + S.dT * 0.45) * 0.75, 0.5 + S.dT * 0.45); cold.material.opacity = Math.min(0.4, S.dT * 0.15);
+  for (let i = 0; i < NB; i++) { const d = Math.abs(i - LEAKBIN); temps[i] = tempBase[i] - S.dT * (d === 0 ? 1 : d === 1 ? 0.35 : 0) + (Math.random() - .5) * 0.05; }
+
+  S.rowAcc += dt;
+  while (S.rowAcc >= 0.05) { S.rowAcc -= 0.05; computeRow(); drawWaterfallRow(); }
+  S.clsAcc += dt;
+  if (S.clsAcc >= 0.25) {
+    classify(S.clsAcc); S.clsAcc = 0; drawDTS(); updateBanner(); updateStory();
+    coldL.el.textContent = `Wet soil cools: −${S.dT.toFixed(1)} °C`;
+    $('#dtsTxt').textContent = S.dT > 0.3 ? `Cold spot at km ${kmOfBin(LEAKBIN)}: −${S.dT.toFixed(1)} °C (water-soaked soil)` : 'Normal: about 35 °C everywhere';
+  }
+
+  for (const i in cable) {
+    glow[i] += (energy[i] - glow[i]) * Math.min(1, dt * 8);
+    const v = Math.max(0, (glow[i] - 0.12) / 0.88);
+    glowCol.setRGB(1, 0.35 * (1 - v) + 0.15, 0.3 * (1 - v) + 0.15);
+    cable[i].material.emissive.copy(glowCol); cable[i].material.emissiveIntensity = v * 4;
+    cable[i].scale.set(1 + v * 1.5, 1, 1 + v * 1.5);
+  }
+
+  updateCamera(dt);
+  if (!S.skipRender) renderer.render(scene, camera);
+  for (const l of labels) {
+    if (l.when()) {
+      tmp.copy(l.pos).project(camera);
+      const ok = tmp.z < 1 && Math.abs(tmp.x) < 1.02 && Math.abs(tmp.y) < 1.02;
+      l.el.style.display = ok ? 'block' : 'none';
+      if (ok) { l.el.style.left = (tmp.x + 1) / 2 * view.clientWidth + 'px'; l.el.style.top = (1 - tmp.y) / 2 * view.clientHeight + 'px'; }
+    } else l.el.style.display = 'none';
+  }
+  requestAnimationFrame(frame);
+}
+updateStory();
+requestAnimationFrame(frame);
+// #still: jump to a finished scene (used for the slide image)
+if (location.hash === '#still') {
+  S.skipRender = true;
+  setDig(true); for (let k = 0; k < 200; k++) frame(last + 33.3);
+  setLeak(true); for (let k = 0; k < 330; k++) frame(last + 33.3);
+  preset(1, true); S.skipRender = false; frame(last + 33.3);
+}
+if (location.hash === '#digstill') {
+  S.skipRender = true; setDig(true); for (let k = 0; k < 205; k++) frame(last + 33.3);
+  preset(3, true); S.skipRender = false; frame(last + 33.3);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+# secrets: never commit
+.env
+*.env
+.env.*
+# build outputs and caches
+__pycache__/
+*.pyc
+*_preview.pptx
+*_preview.pdf
+*.tmp
+ELEVENLABS_EXHAUSTED
+~$*
+desktop.ini
